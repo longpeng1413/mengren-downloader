@@ -120,7 +120,7 @@ if ($LASTEXITCODE -ne 0) { throw '构建失败' }
 if ($LASTEXITCODE -ne 0) { throw '启动/组件校验失败' }
 ```
 
-输出：根目录 `猛人下载器.exe`（窗口版入口）、`猛人下载器-命令行版.exe`、`CaptureHelper.exe`。`-Package` 为开发用小包；`-Package -FullPackage` 为 `dist/mengren-downloader-1.1.0-windows-x64-full.zip` 和 `SHA256SUMS-full.txt`，包含代码、文档、锁定组件及许可。构建可能因时间戳而得到不同 ZIP 哈希，应校验本次实际产物，不声称二进制可重复构建。
+输出：根目录 `猛人下载器.exe`（窗口版入口）、`猛人下载器-命令行版.exe`、`CaptureHelper.exe`。`-Package` 为开发用小包；`-Package -FullPackage` 为 `dist/mengren-downloader-1.2.0-windows-x64-full.zip` 和 `SHA256SUMS-full.txt`，包含代码、文档、锁定组件及许可。构建可能因时间戳而得到不同 ZIP 哈希，应校验本次实际产物，不声称二进制可重复构建。
 
 按修改范围验证，避免反复下载大型视频：
 
@@ -174,7 +174,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File download.ps1 -Probe -Url
 - 走与 YouTube/B 站相同的 yt-dlp 直连路径（`x.com`、`twitter.com` 及其子域名；分享文案自动提取链接）。不读取 Cookie，只支持不登录可见的公开帖子。
 - 格式优先 `b`（X 的 http 普通 MP4 自带音轨，不需合并），没有时才 `bv*+ba`；画质上限同样按高度。原因：HLS 分轨合并时 yt-dlp 读不到音频编码，`mp4/mkv` 会落到 mkv。
 - 一条帖子多段视频时 yt-dlp 无视 `--no-playlist` 全部下载，标题自带 ` #1`/` #2`；`Publish-MengrenDownloads` 发布临时目录里全部视频文件（按名字排序、同名加 (2)）。X 标题末尾 `...` 用 `--replace-in-metadata` 换成单个省略号。
-- 失败时对 YouTube/X 再以 `--simulate` 读一次报错，`Get-MengrenFailureHint` 映射为中文：需登录（NSFW/受保护）、无视频、429 限流、已删除/不可见；未知错误保持原提示。
+- X 失败时以 `--simulate` 再读一次报错，由 `Get-MengrenFailureHint` 将已知错误转为中文提示。YouTube 的人机验证提示直接读取本次 yt-dlp 的错误输出，使用窗口已有的“未下载成功：”格式传入历史记录。
 - 文件名长度：`--trim-filenames` 按临时目录路径动态计算（250 − 路径长 − 55，40–160），给 yt-dlp 的 `.part-FragN.part` 等后缀留余量，避免深目录 + 长标题超过 Windows 260 字符而报 "No such file"。该问题同样影响以前的 YouTube/B 站路径。
 - 实测提示：部分 X 视频带 ffmpeg 不认识的色彩空间标记（reserved），`ffmpeg -f null` 严格解码会报 Invalid color space；用 `h264_metadata` 位流过滤器改成 bt709 后完整解码正常，属原视频标记问题，常见播放器忽略。
 - **登录读取（v0.7.0）**：yt-dlp 失败时（任何原因）download.ps1 调 `site-download.mjs`，`xAddress` 命中后走 `source/x-browser.mjs` 的 `resolveX`：新开 about:blank 标签、`Network.enable` 后再导航，只收集 `/i/api/graphql/*/TweetDetail` 与 `TweetResultByRestId` 的响应体（≤15MB，解析后丢弃），`xPostFromResponse` 只取 rest_id 等于所选帖子的 video/animated_gif 的 mp4 变体（含 TweetWithVisibilityResults 包装；TweetTombstone 视为隐藏）。登录判断只看页面：账号按钮=已登录；`/i/jf/onboarding`、`/i/flow/login`、登录按钮或 `mode=login` 链接=未登录；正文含“仅在 X 应用中可见”判为 App 专享。登录后 X 落在首页时重新打开帖子一次。成功后关闭本次标签，失败保留。不读 Cookie/存储，不自造 API 请求。
@@ -237,7 +237,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File download.ps1 -Probe -Url
 - 哈希不符：不运行该文件；确认官方发布物是否改变，按依赖升级流程核对。不要删除校验逻辑。
 - 文件不可写：核实目标权限、占用、Windows 错误码及空闲空间，不把所有失败都叫“空间不足”。
 - 中文入口在 CI 找不到：确认内联脚本的 shell 为 `pwsh`，本地 `.ps1` 有 UTF-8 BOM。
-- YouTube 报 “Sign in to confirm you’re not a bot”：先换 yt-dlp 多个 player_client 只读模拟；若全部被拦，是出口地址被 YouTube 标记（机房 VPS 地址常见），与版本无关。不读取/转交浏览器 Cookie。用户自建 VPS 时可在服务器上把 youtube.com、youtu.be、googlevideo.com、ytimg.com、ggpht.com、youtube-nocookie.com、youtubei.googleapis.com 一起分流到 WARP 出口（视频地址绑定请求出口，googlevideo.com 必须同一出口）；2026-10-16 用户 fscarmen sing-box 脚本已有 warp-ep，加一条路由后实测识别与下载恢复。脚本菜单重新生成配置可能冲掉该规则。
+- YouTube 报 “Sign in to confirm you’re not a bot” 表示本次匿名请求收到人机验证要求。窗口版可打开原网页，或在失败记录点“去 B 站搜索”。仅在用户打开搜索对话框后，用固定 YouTube oEmbed 接口查询失败视频编号对应的公开标题，超时或无标题时允许手动填写。提交后在默认浏览器打开 B 站站内搜索，或按用户选择打开限定到 B 站视频的 Google 搜索。用户核对视频并粘贴 B 站地址后走现有队列。
 - 缺少组件/仅有源码：运行开发准备入口；仅双击源码 ZIP 或复制一个 EXE 都不足以运行。
 
 ## 播放抓取模块（0.4.0-alpha.1）

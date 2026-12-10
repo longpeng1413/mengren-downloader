@@ -239,11 +239,38 @@ function renderDone() {
   $('#done').innerHTML = list.map(d => `<li class="item">
     <div class="name"><span class="state ${d.ok ? (d.partial ? 'wait' : 'ok') : 'fail'}">${d.ok ? (d.partial ? '部分完成' : '完成') : '失败'}</span>${esc(d.title)}</div>
     <div class="btns">${d.ok ? `${d.files?.length === 1 ? `<button class="small ghost" data-file="${d.id}">打开</button>` : ''}<button class="small ghost" data-folder="${d.id}">所在文件夹</button>`
-      : `${d.fix === 'login' ? '<button class="small primary" data-action="go-login">去登录</button>' : ''}${['video', 'qq', 'xmly'].includes(d.kind) ? `<button class="small ghost" data-retry="${d.id}">重试</button>` : ''}`}<button class="small ghost" data-remove="${d.id}" title="删除这条记录（不删文件）">×</button></div>
+      : `${d.site === 'YouTube' && d.url ? `<button class="small primary" data-bili-search="${d.id}">去 B 站搜索</button><button class="small ghost" data-source="${d.id}">打开原网页</button>` : d.fix === 'login' ? '<button class="small primary" data-action="go-login">去登录</button>' : ''}${['video', 'qq', 'xmly'].includes(d.kind) ? `<button class="small ghost" data-retry="${d.id}">重试</button>` : ''}`}<button class="small ghost" data-remove="${d.id}" title="删除这条记录（不删文件）">×</button></div>
     <div class="sub">${when(d.time)} · ${esc(d.ok ? d.info : d.reason)}</div>
   </li>`).join('');
   $('#done-empty').hidden = list.length > 0;
 }
+
+const biliSearchDialog = $('#bili-search');
+const biliSearchKeyword = $('#bili-search-keyword');
+const biliSearchStatus = $('#bili-search-status');
+let biliSearchRequest = 0;
+async function showBiliSearch(id) {
+  const request = ++biliSearchRequest;
+  biliSearchKeyword.value = '';
+  biliSearchStatus.textContent = '正在读取原视频标题……';
+  biliSearchDialog.showModal();
+  biliSearchKeyword.focus();
+  const result = await post('youtube/title', { id });
+  if (request !== biliSearchRequest || !biliSearchDialog.open) return;
+  if (!biliSearchKeyword.value && result.title) biliSearchKeyword.value = result.title;
+  biliSearchStatus.textContent = result.title ? '可缩短标题，或用讲者姓名搜索。' : '暂时读不到标题，可以手动输入。';
+}
+$('#bili-search-cancel').onclick = () => biliSearchDialog.close();
+$('#bili-search-form').onsubmit = async event => {
+  event.preventDefault();
+  const request = biliSearchRequest;
+  const buttons = $$('#bili-search-form button[type="submit"]');
+  buttons.forEach(button => button.disabled = true);
+  try {
+    const result = await post('open-bilibili-search', { keyword: biliSearchKeyword.value, webSearch: event.submitter?.value === 'web' });
+    if (result.ok && request === biliSearchRequest && biliSearchDialog.open) biliSearchDialog.close();
+  } finally { buttons.forEach(button => button.disabled = false); }
+};
 
 /* ---------- 抓取 ---------- */
 const selected = new Set(); let captureDeferred = false;
@@ -393,6 +420,8 @@ document.addEventListener('click', async e => {
   if (t.dataset.cancel) post('job/cancel', { id: +t.dataset.cancel });
   if (t.dataset.file) post('open', { id: t.dataset.file, what: 'file' });
   if (t.dataset.folder) post('open', { id: t.dataset.folder, what: 'folder' });
+  if (t.dataset.source) post('open', { id: t.dataset.source, what: 'source' });
+  if (t.dataset.biliSearch) showBiliSearch(t.dataset.biliSearch);
   if (t.dataset.remove) post('history/remove', { id: t.dataset.remove });
   if (t.dataset.retry) {
     const r = await post('retry', { id: t.dataset.retry });

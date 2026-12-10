@@ -138,6 +138,8 @@ test('Every video of a multi-video post is published, names never overwrite, and
       '  gone = & $hint "x.com" "ERROR: [twitter] 1: This Tweet is unavailable"',
       '  limited = & $hint "x.com" "ERROR: HTTP Error 429: Too Many Requests"',
       '  bot = & $hint "www.youtube.com" "ERROR: Sign in to confirm you’re not a bot"',
+      '  botShort = & $hint "youtu.be" ("ERROR: [youtube] abc: Sign in to confirm you" + [char]39 + "re not a bot. Use --cookies")',
+      '  botOutsideYouTube = & $hint "notyoutube.com" "ERROR: Sign in to confirm you’re not a bot"',
       '  unknown = & $hint "x.com" "ERROR: something new"',
       '  otherSite = & $hint "www.bilibili.com" "NSFW tweet requires authentication"',
       '} | ConvertTo-Json -Compress'
@@ -151,7 +153,10 @@ test('Every video of a multi-video post is published, names never overwrite, and
     assert.deepEqual(r.hosts,[true,true,true,false,false,false]);
     assert.match(r.nsfw,/需要登录/);assert.match(r.protected,/需要登录/);
     assert.match(r.novideo,/没有视频/);assert.match(r.gone,/已删除/);assert.match(r.limited,/限制了访问次数/);
-    assert.match(r.bot,/机器人/);
+    assert.match(r.bot,/当前匿名下载被拒绝/);
+    assert.equal(r.botShort,r.bot);
+    assert.doesNotMatch(r.bot,/--cookies/);
+    assert.equal(r.botOutsideYouTube,'');
     assert.equal(r.unknown,'');assert.equal(r.otherSite,'');
   } finally {await rm(folder,{recursive:true,force:true});}
 });

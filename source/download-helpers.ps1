@@ -79,13 +79,8 @@ function Invoke-MengrenXLogin([string]$ToolRoot) {
 
 # Turns known English site errors into plain Chinese advice; $null when unknown.
 function Get-MengrenFailureHint([string]$SiteHost, [string]$Text) {
-    if ($SiteHost -match '(^|\.)(youtube\.com|youtu\.be)$' -and $Text -match 'confirm you.{1,3}re not a bot') {
-        return @(
-            'YouTube 把当前网络出口当成了“机器人”，暂时拒绝下载。这不是软件坏了，换画质或重试都没用。',
-            '1. 在代理软件（如 Clash）里换一个节点，最好换不同地区或线路，然后重新粘贴链接。',
-            '2. 换节点仍不行，就过几个小时再试；这类限制通常会自动解除，期间不要反复重试。',
-            '本软件不读取浏览器登录信息，不会用你的 YouTube 账号绕过这个检查。'
-        )
+    if ($SiteHost -match '(^|\.)(youtube\.com|youtu\.be)$' -and $Text -match '^ERROR:.*confirm you.{0,3}re not a bot') {
+        return 'YouTube 要求验证是否为机器人，当前匿名下载被拒绝。请先在浏览器打开原视频，按网页提示完成验证。浏览器登录只用于网页播放。若下载仍失败，可稍后重试。'
     }
     if (Test-MengrenXHost $SiteHost) {
         if ($Text -match 'NSFW|protected tweet|[Rr]equires authentication|not authorized|log ?in|logged') {

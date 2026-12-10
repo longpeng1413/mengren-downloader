@@ -171,6 +171,10 @@ main { max-width: 960px; margin: 0 auto; padding: 1em 1.2em 6em; }
 /* 弹窗与提示 */
 .dialog { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; z-index: 20; padding: 1em; }
 .dialog[hidden] { display: none; }
+dialog.dialog-box { border: 0; color: var(--text); }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+#bili-search-keyword { width: 100%; }
+#bili-search .actions { flex-wrap: wrap; }
 .dialog-box { background: var(--surface); border-radius: 12px; padding: 1.3em 1.4em; width: min(420px, 100%); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
 .toasts { position: fixed; right: 1.2em; bottom: 1.2em; display: flex; flex-direction: column; gap: .5em; z-index: 30; }
 .toast { background: var(--text); color: var(--bg); padding: .6em 1em; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.2); max-width: 320px; animation: rise .2s ease-out; }

@@ -131,6 +131,16 @@
     <div class="actions"><button class="ghost" id="dialog-cancel">取消</button><button class="primary" id="dialog-ok">确定</button></div>
   </div>
 </div>
+<dialog id="bili-search" class="dialog-box" aria-labelledby="bili-search-title">
+  <form id="bili-search-form">
+    <h3 id="bili-search-title">去 B 站找同一视频</h3>
+    <p>确认是同一内容后，复制 B 站视频链接，回到下载页识别并下载。</p>
+    <label for="bili-search-keyword">视频标题或关键词</label>
+    <div class="input-row"><input id="bili-search-keyword" type="text" maxlength="200" required></div>
+    <p class="muted" id="bili-search-status" aria-live="polite"></p>
+    <div class="actions"><button type="button" class="ghost" id="bili-search-cancel">取消</button><button type="submit" class="primary">去 B 站搜索</button><button type="submit" class="ghost" value="web">用 Google 找 B 站视频</button></div>
+  </form>
+</dialog>
 <div id="lost" class="dialog" hidden>
   <div class="dialog-box">
     <h3 id="lost-title">软件后台已经关闭</h3>

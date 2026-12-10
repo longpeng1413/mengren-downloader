@@ -1,4 +1,5 @@
 import http from 'node:http';
+import https from 'node:https';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {existsSync,readFileSync,openSync,closeSync,unlinkSync} from 'node:fs';
@@ -7,8 +8,9 @@ import {join,resolve,dirname,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {version,preview} from './version.mjs';
 import {checkUpdate,downloadUpdate,releasePage,compareVersions,packageName} from './updater.mjs';
-import {extractLink,classify,parseLine,compressSelection,addHistory,redact,qualityLabels} from './gui-core.mjs';
+import {extractLink,classify,parseLine,compressSelection,addHistory,redact,qualityLabels,youtubeVideoId,bilibiliSearchUrl} from './gui-core.mjs';
 import {removeAbandonedJobs} from './site-download.mjs';
+import {proxiedConnection,systemProxy} from './relay.mjs';
 
 // The window version: a local web page shown in an Edge app window, served only on
 // 127.0.0.1 with a random per-run token. Downloads still run through download.ps1 and
@@ -247,7 +249,7 @@ function finishJob(job,code) {
   else if(job.files.length>1) info+=` · ${job.files.length} 个文件`;
   const entry={id:randomUUID(),time:Date.now(),kind:job.kind,site:job.site,url:job.url,title:job.title||job.site+' 下载',sub:job.sub,
     quality:job.quality,format:job.format,qqMode:job.qqMode,ok,info,reason,files:job.files.slice(0,50),
-    folder:job.folder||(job.files[0]?dirname(job.files[0]):null),fix:!ok&&/登录/.test(reason||'')?'login':null,partial:ok&&job.failCount>0};
+    folder:job.folder||(job.files[0]?dirname(job.files[0]):null),fix:!ok&&job.site!=='YouTube'&&/登录/.test(reason||'')?'login':null,partial:ok&&job.failCount>0};
   log(`[任务${job.id}] ${ok?'完成':'失败：'+reason}`);
   addHistory(history,entry);historyChanged();
   broadcast({type:'done',ok,title:entry.title,reason});
@@ -369,8 +371,43 @@ async function readClipboard() {
 }
 const openPath=(target,select=false)=>spawn('explorer.exe',[select?`/select,"${target}"`:`"${target}"`],{windowsVerbatimArguments:true,detached:true,stdio:'ignore'}).unref();
 const openUrl=url=>spawn('rundll32.exe',['url.dll,FileProtocolHandler',url],{detached:true,stdio:'ignore',windowsHide:true}).unref();
+function youtubeSearchTitle(recordId) {
+  const record=history.find(item=>item.id===recordId&&!item.ok&&item.site==='YouTube');
+  const id=record&&youtubeVideoId(record.url);
+  if(!id) return {title:''};
+  if(record.title&&record.title!=='YouTube 下载') return {title:record.title.slice(0,200)};
+  // Only the canonical public video ID goes to YouTube's metadata endpoint.
+  const endpoint=new URL('https://www.youtube.com/oembed');
+  endpoint.searchParams.set('url','https://www.youtube.com/watch?v='+id);
+  endpoint.searchParams.set('format','json');
+  const proxy=systemProxy();
+  const options=proxy?{createConnection:proxiedConnection(proxy,endpoint.hostname,443)}:{};
+  return new Promise(resolve=>{
+    const request=https.get(endpoint,{...options,signal:AbortSignal.timeout(4500)},async response=>{
+      try {
+        if(response.statusCode!==200) {response.destroy();return resolve({title:''});}
+        let body='';
+        response.setEncoding('utf8');
+        for await (const chunk of response) {
+          body+=chunk;
+          if(body.length>16384) return resolve({title:''});
+        }
+        const {title}=JSON.parse(body);
+        resolve({title:typeof title==='string'?title.trim().slice(0,200):''});
+      } catch {resolve({title:''});}
+    });
+    request.on('error',()=>resolve({title:''}));
+  });
+}
 function openRecord(id,what) {
   const h=history.find(x=>x.id===id);if(!h) return {error:'找不到这条记录。'};
+  if(what==='source') {
+    if(h.ok||classify(h.url)?.site!=='YouTube') return {error:'这条记录无法打开 YouTube 原网页。'};
+    const url=new URL(h.url);
+    if(url.username||url.password) return {error:'原网址包含登录凭证，无法打开。'};
+    openUrl(url.href);
+    return {ok:true};
+  }
   const file=(h.files||[]).find(f=>existsSync(f));
   if(what==='file'&&file) {openPath(file);return {ok:true};}
   if(file) {openPath(file,true);return {ok:true};}
@@ -582,7 +619,14 @@ function createServer(token) {
         case '/api/retry': return json(res,200,retry(String(b.id)));
         case '/api/job/cancel': cancelJob(Number(b.id));return json(res,200,{ok:true});
         case '/api/history/remove': {const i=history.findIndex(h=>h.id===b.id);if(i>=0){history.splice(i,1);historyChanged();}return json(res,200,{ok:true});}
-        case '/api/open': return json(res,200,openRecord(String(b.id),b.what==='file'?'file':'folder'));
+        case '/api/open': return json(res,200,openRecord(String(b.id),b.what));
+        case '/api/youtube/title': return json(res,200,await youtubeSearchTitle(b.id));
+        case '/api/open-bilibili-search': {
+          const url=bilibiliSearchUrl(b.keyword,b.webSearch===true);
+          if(!url) return json(res,200,{error:'请输入视频标题或关键词。'});
+          openUrl(url);
+          return json(res,200,{ok:true});
+        }
         case '/api/open-downloads': await mkdir(settings.saveDir,{recursive:true}).catch(()=>{});openPath(settings.saveDir);return json(res,200,{ok:true});
         case '/api/settings': applySettings(b);broadcast({type:'settings',settings});
           if(b.checkUpdates===true&&update.state==='idle') checkNow();

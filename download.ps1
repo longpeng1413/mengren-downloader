@@ -60,7 +60,7 @@ try {
         exit 0
     }
     if (!$Url) {
-        Write-Host '猛人下载器 v1.1.0（命令行版）'
+        Write-Host '猛人下载器 v1.2.0（命令行版）'
         Write-Host "默认保存位置：$OutputDirectory"
         $Url = Read-MengrenInput '请粘贴视频、QQ 音乐或喜马拉雅链接'
     }
@@ -203,8 +203,28 @@ try {
         $downloadArgs += @('--paths',$job,'--output','%(title)s.%(ext)s','--trim-filenames',"$trim",'--newline')
     }
     $downloadArgs += @('--',$Url)
+    $isYouTube = $siteHost -match '(^|\.)(youtube\.com|youtu\.be)$'
+    $youtubeHint = $null
     try {
-        & (Join-Path $toolRoot 'yt-dlp.exe') @downloadArgs
+        if ($isYouTube) {
+            # Read the error from this attempt while keeping progress live. In PS 5.1
+            # native stderr redirected to the pipeline can become an ErrorRecord.
+            $previousPreference = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = 'Continue'
+                & (Join-Path $toolRoot 'yt-dlp.exe') @downloadArgs 2>&1 | ForEach-Object {
+                    $line = [string]$_
+                    if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                        $hint = Get-MengrenFailureHint $siteHost $line
+                        if ($hint) { $youtubeHint = $hint } else { [Console]::Error.WriteLine($line) }
+                    } else {
+                        Write-Output $line
+                    }
+                }
+            } finally { $ErrorActionPreference = $previousPreference }
+        } else {
+            & (Join-Path $toolRoot 'yt-dlp.exe') @downloadArgs
+        }
         $downloadCode = $LASTEXITCODE
         $saved = @()
         if ($downloadCode -eq 0 -and $job) { $saved = @(Publish-MengrenDownloads $job $OutputDirectory) }
@@ -212,10 +232,13 @@ try {
         if ($job -and (Test-Path -LiteralPath $job)) { Remove-Item -LiteralPath $job -Recurse -Force -ErrorAction SilentlyContinue }
     }
     if ($downloadCode -ne 0) {
-        # Some failures (YouTube bot checks, X posts needing login, posts without video)
-        # are not fixed by retrying; re-read the error once and explain it in Chinese.
+        if ($youtubeHint) {
+            Write-Host "未下载成功：$youtubeHint" -ForegroundColor Yellow
+            exit 1
+        }
+        # Re-read X errors to explain them before switching to its browser path.
         $hint = $null
-        if (!$Probe -and ($siteHost -match '(^|\.)(youtube\.com|youtu\.be)$' -or (Test-MengrenXHost $siteHost))) {
+        if (!$Probe -and (Test-MengrenXHost $siteHost)) {
             $previousPreference = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
             try {
                 $checkArgs = @('--ignore-config','--no-plugin-dirs','--no-playlist','--simulate','--no-warnings','--js-runtimes',('node:' + (Join-Path $toolRoot 'node.exe')),'--',$Url)

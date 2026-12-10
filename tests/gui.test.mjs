@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
-import {extractLink,classify,parseLine,compressSelection,addHistory} from '../source/gui-core.mjs';
+import {extractLink,classify,parseLine,compressSelection,addHistory,youtubeVideoId,bilibiliSearchUrl} from '../source/gui-core.mjs';
 import {pickRelease,expectedHash,compareVersions,githubHost,connectionFor} from '../source/updater.mjs';
 import {runCaptureGui,manualTitle} from '../source/capture-menu.mjs';
 import {readListing} from '../source/ximalaya.mjs';
@@ -41,10 +41,35 @@ test('Downloader output turns into progress, titles, files and plain failures',(
   assert.equal(parseLine('[5/50] 第 5 集 x：已下载过，跳过').episode.status,'skip');
   assert.equal(parseLine('未下载成功：网站拒绝 https://cdn.example/a.mp4?sign=1').failure,'网站拒绝 [地址]');
   assert.equal(parseLine('ERROR: [youtube] abc: Sign in to confirm you’re not a bot').error,'Sign in to confirm you’re not a bot');
+  assert.deepEqual(parseLine('未下载成功：YouTube 要求验证是否为机器人，当前匿名下载被拒绝。'),{failure:'YouTube 要求验证是否为机器人，当前匿名下载被拒绝。'});
   assert.deepEqual(parseLine('@@mengren {"type":"qq","title":"晴天"}').event,{type:'qq',title:'晴天'});
   assert.equal(parseLine('[youtube] Extracting URL: https://x'),null);
   assert.equal(parseLine('请在下载专用 Edge 登录 https://x.com/login').note,'请在下载专用 Edge 登录 [地址]');
   assert.equal(parseLine('   '),null);
+});
+
+test('Fallback looks up only video IDs and sends plain keywords to Bilibili search',()=>{
+  const id='O_zcc6Xl12g';
+  const links=[
+    'https://www.youtube.com/watch?v='+id+'&si=private-marker',
+    'https://youtu.be/'+id+'/?t=13',
+    'https://www.youtube.com/shorts/'+id,
+    'https://m.youtube.com/live/'+id
+  ];
+  for(const link of links) assert.equal(youtubeVideoId(link),id);
+  for(const invalid of [
+    'https://youtube.com.example/watch?v='+id,
+    'https://user:password@youtube.com/watch?v='+id,
+    'https://youtube.com/playlist?list='+id,
+  ]) assert.equal(youtubeVideoId(invalid),null);
+  const url=new URL(bilibiliSearchUrl('  Lauren Tan & 代码质量  '));
+  assert.equal(url.origin,'https://search.bilibili.com');
+  assert.deepEqual([...url.searchParams],[['keyword','Lauren Tan & 代码质量']]);
+  const web=new URL(bilibiliSearchUrl('Lauren Tan & 代码质量',true));
+  assert.equal(web.origin,'https://www.google.com');
+  assert.deepEqual([...web.searchParams],[['q','site:bilibili.com/video Lauren Tan & 代码质量']]);
+  assert.equal(bilibiliSearchUrl('https://youtube.com/watch?v='+id),null);
+  assert.equal(bilibiliSearchUrl(' '),null);
 });
 
 test('Episode choices are sent as short ranges and history keeps 300 records',()=>{

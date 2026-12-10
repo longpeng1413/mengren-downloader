@@ -36,6 +36,25 @@ export function classify(address) {
 }
 export const qualityLabels={best:'最高画质','1080':'1080P 及以下','720':'720P 及以下','480':'480P 及以下'};
 
+export function youtubeVideoId(address) {
+  if(classify(address)?.site!=='YouTube') return null;
+  const url=new URL(address);
+  if(url.username||url.password||url.port) return null;
+  const short=hostIs(url.hostname,['youtu.be']);
+  const id=short?url.pathname.match(/^\/([^/]+)\/?$/)?.[1]:url.pathname==='/watch'?url.searchParams.get('v'):
+    url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)\/?$/)?.[1];
+  return /^[\w-]{11}$/.test(id??'')?id:null;
+}
+
+export function bilibiliSearchUrl(keyword,webSearch=false) {
+  const text=typeof keyword==='string'?keyword.trim():'';
+  if(!text||text.length>200||/https?:\/\//i.test(text)) return null;
+  const url=new URL(webSearch?'https://www.google.com/search':'https://search.bilibili.com/all');
+  if(webSearch) url.searchParams.set('q','site:bilibili.com/video '+text);
+  else url.searchParams.set('keyword',text);
+  return url.href;
+}
+
 // Turns one output line of download.ps1 / yt-dlp / our node scripts into what the window shows.
 export function parseLine(raw) {
   const line=String(raw).replace(/\x1b\[[0-9;]*m/g,'').trim();
