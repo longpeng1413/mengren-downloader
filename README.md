@@ -4,11 +4,11 @@
 
 一个可以解压使用的 Windows 视频下载小工具。粘贴链接，选择画质，下载到系统“下载”文件夹。
 
-**v1.2.1 正式版**：YouTube 现在常常要求确认“不是机器人”，匿名下载会被拒绝。软件会自动改用“下载专用 Edge”里已登录的 YouTube 状态再试一次，并升级到新版下载组件；仍失败时，可以从失败记录按标题去 B 站找同一视频。图形界面支持识别链接、选择画质/音质/集数并加入下载队列，还有下载记录、保存位置、登录管理、缓存清理和自动更新。原命令行窗口版本仍然保留。支持 YouTube、B 站、抖音、X（推特）、QQ 音乐单曲、喜马拉雅专辑，以及通过已登录原网站读取的小鹅通直播回放、微信视频号分享链接。B 站课堂与会员购课程批量下载由 [@ufobugs](https://github.com/ufobugs) 贡献。
+**v1.2.2 正式版**：修好了窗口版关掉再打开后任务一直“排队中”的问题。YouTube 现在常常要求确认“不是机器人”，匿名下载会被拒绝。软件会自动改用“下载专用 Edge”里已登录的 YouTube 状态再试一次，并升级到新版下载组件；仍失败时，可以从失败记录按标题去 B 站找同一视频。图形界面支持识别链接、选择画质/音质/集数并加入下载队列，还有下载记录、保存位置、登录管理、缓存清理和自动更新。原命令行窗口版本仍然保留。支持 YouTube、B 站、抖音、X（推特）、QQ 音乐单曲、喜马拉雅专辑，以及通过已登录原网站读取的小鹅通直播回放、微信视频号分享链接。B 站课堂与会员购课程批量下载由 [@ufobugs](https://github.com/ufobugs) 贡献。
 
 ## 下载和使用
 
-**[下载 v1.2.1 正式版完整包](https://github.com/longpeng1413/mengren-downloader/releases/download/v1.2.1/mengren-downloader-1.2.1-windows-x64-full.zip)** · [全部版本](https://github.com/longpeng1413/mengren-downloader/releases)
+**[下载 v1.2.2 正式版完整包](https://github.com/longpeng1413/mengren-downloader/releases/download/v1.2.2/mengren-downloader-1.2.2-windows-x64-full.zip)** · [全部版本](https://github.com/longpeng1413/mengren-downloader/releases)
 
 1. **完整解压**到普通文件夹（例如“文档”或 D 盘的某个文件夹），不要在压缩包内直接打开。完整包已经包含并校验全部下载组件，无需另找组件。
 2. 双击 **猛人下载器.exe**，会打开一个独立的软件窗口（借用电脑自带的 Edge 显示，和你日常用的 Edge 互不影响）。

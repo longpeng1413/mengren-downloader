@@ -106,10 +106,16 @@ function New-MengrenYouTubeProfile([string]$ToolRoot) {
             }
             $problem = if ($answer -and $answer.error) { [string]$answer.error } else { '读取临时登录副本失败' }
             if ($answer -and $answer.reason -eq 'locked') {
-                # Only our own controlled Edge holds the file open while it runs; close
-                # just that window (its logins stay in the profile) and wait for release.
+                # Only our own dedicated Edge holds the file open. Close the controlled
+                # window through CDP first; a window opened normally by 登录YouTube has no
+                # debug port, so stop just that profile's Edge processes in that case.
+                # Logins stay in the profile either way.
                 if (!$closed) {
                     & (Join-Path $ToolRoot 'node.exe') (Join-Path $ToolRoot 'source\browser.mjs') --close 2>$null | Out-Null
+                    Start-Sleep -Milliseconds 700
+                    foreach ($edgeProcess in @(Get-MengrenEdgeProcesses $profile)) {
+                        Stop-Process -Id $edgeProcess.ProcessId -Force -ErrorAction SilentlyContinue
+                    }
                     $closed = $true
                 }
                 Start-Sleep -Milliseconds 500

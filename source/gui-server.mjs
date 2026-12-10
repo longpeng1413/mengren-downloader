@@ -538,17 +538,23 @@ let shuttingDown=false;
 async function shutdown(why) {
   if(shuttingDown) return;shuttingDown=true;
   log('[退出] '+why);
-  for(const r of recognitions.values()) if(r.child) killTree(r.child.pid);
-  const runningJob=jobs.find(j=>j.child);
-  jobs.length=0;
-  if(runningJob) {runningJob.cancelled=true;await stopChild(runningJob.child,{gentle:runningJob.kind!=='video',wait:6000});}
-  if(xLogin) killTree(xLogin.pid);
-  if(capture.child) await stopCapture();
-  await rm(dirs.lists,{recursive:true,force:true}).catch(()=>{});
-  for(const dir of jobFolders()) await removeAbandonedJobs(dir).catch(()=>{});
-  if(settings.autoUpdate&&update.state==='ready') await applyUpdate(false).catch(()=>{});
-  if(readJson(files.instance,{}).pid===process.pid) await unlink(files.instance).catch(()=>{});
-  await logChain;
+  // One broken step must not leave a zombie server behind: while it kept running with
+  // shuttingDown=true every new job sat in the queue and never started (v1.2.1 did).
+  try {
+    for(const r of recognitions.values()) if(r.child) killTree(r.child.pid);
+    const runningJob=jobs.find(j=>j.child);
+    jobs.length=0;
+    if(runningJob) {runningJob.cancelled=true;await stopChild(runningJob.child,{gentle:runningJob.kind!=='video',wait:6000});}
+    if(normalLogin) killTree(normalLogin.pid);
+    if(capture.child) await stopCapture();
+    await rm(dirs.lists,{recursive:true,force:true}).catch(()=>{});
+    for(const dir of jobFolders()) await removeAbandonedJobs(dir).catch(()=>{});
+    if(settings.autoUpdate&&update.state==='ready') await applyUpdate(false).catch(()=>{});
+    if(readJson(files.instance,{}).pid===process.pid) await unlink(files.instance).catch(()=>{});
+    await logChain;
+  } catch (error) {
+    log('[错误] 退出时清理未完成：'+(error?.message||error));
+  }
   process.exit(0);
 }
 function findEdge() {
