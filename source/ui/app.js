@@ -239,7 +239,7 @@ function renderDone() {
   $('#done').innerHTML = list.map(d => `<li class="item">
     <div class="name"><span class="state ${d.ok ? (d.partial ? 'wait' : 'ok') : 'fail'}">${d.ok ? (d.partial ? '部分完成' : '完成') : '失败'}</span>${esc(d.title)}</div>
     <div class="btns">${d.ok ? `${d.files?.length === 1 ? `<button class="small ghost" data-file="${d.id}">打开</button>` : ''}<button class="small ghost" data-folder="${d.id}">所在文件夹</button>`
-      : `${d.site === 'YouTube' && d.url ? `<button class="small primary" data-bili-search="${d.id}">去 B 站搜索</button><button class="small ghost" data-source="${d.id}">打开原网页</button>` : d.fix === 'login' ? '<button class="small primary" data-action="go-login">去登录</button>' : ''}${['video', 'qq', 'xmly'].includes(d.kind) ? `<button class="small ghost" data-retry="${d.id}">重试</button>` : ''}`}<button class="small ghost" data-remove="${d.id}" title="删除这条记录（不删文件）">×</button></div>
+      : `${d.fix === 'login' ? '<button class="small primary" data-action="go-login">去登录</button>' : ''}${d.site === 'YouTube' && d.url ? `<button class="small ${d.fix === 'login' ? 'ghost' : 'primary'}" data-bili-search="${d.id}">去 B 站搜索</button><button class="small ghost" data-source="${d.id}">打开原网页</button>` : ''}${['video', 'qq', 'xmly'].includes(d.kind) ? `<button class="small ghost" data-retry="${d.id}">重试</button>` : ''}`}<button class="small ghost" data-remove="${d.id}" title="删除这条记录（不删文件）">×</button></div>
     <div class="sub">${when(d.time)} · ${esc(d.ok ? d.info : d.reason)}</div>
   </li>`).join('');
   $('#done-empty').hidden = list.length > 0;
@@ -329,6 +329,7 @@ $('#cap-clear').addEventListener('click', async () => { if (await confirmBox('�
 /* ---------- 登录管理 ---------- */
 const logins = [
   { id: 'x', name: 'X（推特）', note: '下载“只给登录用户看”的帖子前登录一次。用 Google 账号登录请点“用 Google 登录”（会用普通方式打开专用 Edge，登录好后关掉那个窗口）。', google: true },
+  { id: 'youtube', name: 'YouTube', note: 'YouTube 常常要求确认“不是机器人”，下载时会用这里的 YouTube 登录状态。用 Google 账号登录请点“用 Google 登录”，登录好后关掉那个窗口。', google: true, googleOnly: true },
   { id: 'xmly', name: '喜马拉雅', note: '读取专辑目录需要登录；会员单集需要账号有会员。' },
   { id: 'qq', name: 'QQ 音乐', note: '用会员账号读取时需要登录，可下载更高音质。' },
   { id: 'yuanbao', name: '视频号（腾讯元宝）', note: '视频号分享链接靠腾讯元宝解析，需要登录元宝。' },
@@ -340,7 +341,7 @@ function renderLogins() {
   $('#login-list').innerHTML = logins.map(l => `<li class="login">
     <div class="top"><b>${esc(l.name)}</b></div>
     <span class="muted">${esc(l.note)}</span>
-    <div class="btns">${l.none ? '' : `<button class="small ghost" data-login="${l.id}">打开登录页</button>`}${l.google ? '<button class="small ghost" data-google="1">用 Google 登录</button>' : ''}</div>
+    <div class="btns">${l.none || l.googleOnly ? '' : `<button class="small ghost" data-login="${l.id}">打开登录页</button>`}${l.google ? `<button class="small ghost" data-google="${l.id}">用 Google 登录</button>` : ''}</div>
   </li>`).join('');
 }
 
@@ -429,7 +430,7 @@ document.addEventListener('click', async e => {
     else if (r.ok) toast('已重新加入下载');
   }
   if (t.dataset.login) { const r = await post('login', { site: t.dataset.login }); if (r.ok) toast('已在下载专用 Edge 里打开登录页，登录好后回到这里就行'); }
-  if (t.dataset.google) { const r = await post('login/x-google'); if (r.ok) toast('已用普通方式打开 X 登录页。登录好后关掉那个 Edge 窗口'); }
+  if (t.dataset.google) { const r = await post('login/google', { site: t.dataset.google }); if (r.ok) toast('已用普通方式打开登录页。登录好后关掉那个 Edge 窗口'); else if (r.error) toast(r.error); }
   if (t.dataset.clean) { await post('clean', { what: t.dataset.clean }); loadStorage(); toast('已清理'); }
 });
 // 有下载或抓取时关窗口，先让浏览器问一句（退出会停止下载、恢复网络）

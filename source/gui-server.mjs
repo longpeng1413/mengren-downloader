@@ -249,7 +249,7 @@ function finishJob(job,code) {
   else if(job.files.length>1) info+=` · ${job.files.length} 个文件`;
   const entry={id:randomUUID(),time:Date.now(),kind:job.kind,site:job.site,url:job.url,title:job.title||job.site+' 下载',sub:job.sub,
     quality:job.quality,format:job.format,qqMode:job.qqMode,ok,info,reason,files:job.files.slice(0,50),
-    folder:job.folder||(job.files[0]?dirname(job.files[0]):null),fix:!ok&&job.site!=='YouTube'&&/登录/.test(reason||'')?'login':null,partial:ok&&job.failCount>0};
+    folder:job.folder||(job.files[0]?dirname(job.files[0]):null),fix:!ok&&/登录/.test(reason||'')?'login':null,partial:ok&&job.failCount>0};
   log(`[任务${job.id}] ${ok?'完成':'失败：'+reason}`);
   addHistory(history,entry);historyChanged();
   broadcast({type:'done',ok,title:entry.title,reason});
@@ -329,15 +329,17 @@ async function openLogin(site) {
   } finally {browser.close();}
   return {ok:true};
 }
-let xLogin=null;
-// Google refuses sign-in in a browser under remote control, so X is opened in the same
-// dedicated profile without control (the CLI's 登录X).
-function openXGoogleLogin() {
-  if(xLogin) return {error:'X 登录窗口已经打开了。'};
+// Google refuses sign-in in a browser under remote control, so X and YouTube are
+// opened in the same dedicated profile without control (the CLI's 登录X / 登录YouTube).
+const normalLogins={x:'Invoke-MengrenXLogin',youtube:'Invoke-MengrenYouTubeLogin'};
+let normalLogin=null;
+function openNormalLogin(site) {
+  const command=normalLogins[site];if(!command) return {error:'这个网站不需要这样登录'};
+  if(normalLogin) return {error:'登录窗口已经打开了。'};
   const q=s=>"'"+s.replace(/'/g,"''")+"'";
-  const script=`[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); . ${q(join(root,'source','download-helpers.ps1'))}; Invoke-MengrenXLogin ${q(root)}`;
-  xLogin=start(powershell,['-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],()=>{});
-  xLogin.done.then(code=>{xLogin=null;toast(code===0?'X 登录窗口已关闭。现在可以下载需要登录的 X 帖子了。':'X 登录窗口没有打开成功，请关掉所有“下载专用 Edge”窗口后再试。');});
+  const script=`[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); . ${q(join(root,'source','download-helpers.ps1'))}; ${command} ${q(root)}`;
+  normalLogin=start(powershell,['-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],()=>{});
+  normalLogin.done.then(code=>{normalLogin=null;toast(code===0?'登录窗口已关闭，可以回去重新下载了。':'登录窗口没有打开成功，请关掉所有“下载专用 Edge”窗口后再试。');});
   return {ok:true};
 }
 
@@ -636,7 +638,7 @@ function createServer(token) {
         case '/api/pick-folder': return json(res,200,await pickFolder());
         case '/api/clean': await clean(String(b.what));return json(res,200,{items:await storage()});
         case '/api/login': return json(res,200,await openLogin(String(b.site)).catch(e=>({error:e.message})));
-        case '/api/login/x-google': return json(res,200,openXGoogleLogin());
+        case '/api/login/google': return json(res,200,openNormalLogin(String(b.site||'')));
         case '/api/capture/start': startCapture();return json(res,200,{ok:true});
         case '/api/capture/command': captureCommand(b);return json(res,200,{ok:true});
         case '/api/capture/stop': stopCapture();return json(res,200,{ok:true});

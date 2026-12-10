@@ -21,7 +21,7 @@ try {
     . (Join-Path $toolRoot 'source\download-helpers.ps1')
     if ($Session -and !$Check -and !$Probe) {
         Write-Host '猛人下载器：连续下载模式'
-        $Url = Read-MengrenInput '请粘贴下一条视频、QQ 音乐或喜马拉雅链接，或输入 抓取 / 登录X；直接回车退出'
+        $Url = Read-MengrenInput '请粘贴下一条视频、QQ 音乐或喜马拉雅链接，或输入 抓取 / 登录X / 登录YouTube；直接回车退出'
         if ([string]::IsNullOrWhiteSpace($Url)) { exit 20 }
     }
     if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
@@ -60,12 +60,16 @@ try {
         exit 0
     }
     if (!$Url) {
-        Write-Host '猛人下载器 v1.2.0（命令行版）'
+        Write-Host '猛人下载器 v1.2.1（命令行版）'
         Write-Host "默认保存位置：$OutputDirectory"
         $Url = Read-MengrenInput '请粘贴视频、QQ 音乐或喜马拉雅链接'
     }
     if ($Url -and $Url.Trim() -match '^登录\s*[Xx]$') {
         Invoke-MengrenXLogin $toolRoot
+        exit 0
+    }
+    if ($Url -and $Url.Trim() -match '^登录\s*(YouTube|油管|Youtube|youtube)$') {
+        Invoke-MengrenYouTubeLogin $toolRoot
         exit 0
     }
     if ($Url -and $Url.Trim() -eq '抓取') {
@@ -169,10 +173,16 @@ try {
         $format = 'b/bv*+ba'
         if ($Quality -ne 'best') { $format = "b[height<=$Quality]/bv*[height<=$Quality]+ba" }
     }
+    $isYouTube = $siteHost -match '(^|\.)(youtube\.com|youtu\.be)$'
+    # YouTube only offers h.264 up to 1080p; above that it is AV1/VP9, which ends up
+    # as an MKV that older players cannot open. Sorting (not filtering) prefers
+    # h.264 + m4a at the same resolution and still allows higher ones when chosen.
+    $formatSort = 'res'
+    if ($isYouTube) { $formatSort = 'res,vcodec:avc1,acodec:mp4a' }
     $downloadArgs = @(
         '--ignore-config', '--no-plugin-dirs', '--no-playlist', '--encoding', 'utf-8',
         '--match-filter', '!is_live', '--format', $format,
-        '--format-sort', 'res', '--ffmpeg-location', (Join-Path $toolRoot 'ffmpeg.exe'),
+        '--format-sort', $formatSort, '--ffmpeg-location', (Join-Path $toolRoot 'ffmpeg.exe'),
         '--js-runtimes', ('node:' + (Join-Path $toolRoot 'node.exe')),
         '--concurrent-fragments', '6', '--retries', '3', '--fragment-retries', '3',
         '--socket-timeout', '30', '--windows-filenames',
@@ -202,38 +212,70 @@ try {
         $trim = [Math]::Max(40, [Math]::Min(160, 250 - $job.Length - 55))
         $downloadArgs += @('--paths',$job,'--output','%(title)s.%(ext)s','--trim-filenames',"$trim",'--newline')
     }
-    $downloadArgs += @('--',$Url)
-    $isYouTube = $siteHost -match '(^|\.)(youtube\.com|youtu\.be)$'
+    $sessionProfile = $null
+    $sessionClosed = $false
+    $sessionMissing = $false
+    $sessionError = ''
     $youtubeHint = $null
     try {
-        if ($isYouTube) {
-            # Read the error from this attempt while keeping progress live. In PS 5.1
-            # native stderr redirected to the pipeline can become an ErrorRecord.
-            $previousPreference = $ErrorActionPreference
-            try {
-                $ErrorActionPreference = 'Continue'
-                & (Join-Path $toolRoot 'yt-dlp.exe') @downloadArgs 2>&1 | ForEach-Object {
-                    $line = [string]$_
-                    if ($_ -is [System.Management.Automation.ErrorRecord]) {
-                        $hint = Get-MengrenFailureHint $siteHost $line
-                        if ($hint) { $youtubeHint = $hint } else { [Console]::Error.WriteLine($line) }
-                    } else {
-                        Write-Output $line
+        # YouTube in 2026 often refuses anonymous downloads ("confirm you're not a
+        # bot") and only serves formats to a signed-in page. Try anonymously first;
+        # when that is refused, retry once with the sign-in already kept in the
+        # downloader's own dedicated Edge.
+        while ($true) {
+            $attemptArgs = @($downloadArgs)
+            if ($sessionProfile) { $attemptArgs += @('--cookies-from-browser', ('edge:' + $sessionProfile)) }
+            $attemptArgs += @('--', $Url)
+            $youtubeHint = $null
+            if ($isYouTube) {
+                # Read the error from this attempt while keeping progress live. In PS 5.1
+                # native stderr redirected to the pipeline can become an ErrorRecord.
+                $previousPreference = $ErrorActionPreference
+                try {
+                    $ErrorActionPreference = 'Continue'
+                    & (Join-Path $toolRoot 'yt-dlp.exe') @attemptArgs 2>&1 | ForEach-Object {
+                        $line = [string]$_
+                        if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                            $hint = Get-MengrenFailureHint $siteHost $line
+                            if ($hint) { $youtubeHint = $hint } else { [Console]::Error.WriteLine($line) }
+                        } else {
+                            Write-Output $line
+                        }
                     }
-                }
-            } finally { $ErrorActionPreference = $previousPreference }
-        } else {
-            & (Join-Path $toolRoot 'yt-dlp.exe') @downloadArgs
+                } finally { $ErrorActionPreference = $previousPreference }
+            } else {
+                & (Join-Path $toolRoot 'yt-dlp.exe') @attemptArgs
+            }
+            $downloadCode = $LASTEXITCODE
+            if ($downloadCode -eq 0 -or !$isYouTube -or $sessionProfile -or !$youtubeHint) { break }
+            # $Session is this script's own switch, so keep the profile in its own name.
+            $youtubeSession = $null
+            try { $youtubeSession = New-MengrenYouTubeProfile $toolRoot } catch { $sessionMissing = $true; $sessionError = $_.Exception.Message }
+            if (!$youtubeSession) { $sessionMissing = $true; break }
+            $sessionProfile = $youtubeSession.path
+            $sessionClosed = $youtubeSession.closed
+            if ($sessionClosed) { Write-Host '为读取 YouTube 登录状态，已关闭下载专用 Edge（里面保存的登录不会丢失，下次会自动打开）。' }
+            Write-Host 'YouTube 现在常常要求先确认“不是机器人”，匿名下载被拒绝了。'
+            Write-Host '正在改用下载专用 Edge 里已经登录的 YouTube 账号重新读取：只复制 YouTube 和 Google 的加密登录记录到本机临时目录，不导出、不上传，下载结束后立即删除。'
+            if ($job) { Get-ChildItem -LiteralPath $job -Force | Where-Object { $_.Name -ne '.owner' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
         }
-        $downloadCode = $LASTEXITCODE
         $saved = @()
         if ($downloadCode -eq 0 -and $job) { $saved = @(Publish-MengrenDownloads $job $OutputDirectory) }
     } finally {
+        Remove-MengrenYouTubeProfile $sessionProfile
         if ($job -and (Test-Path -LiteralPath $job)) { Remove-Item -LiteralPath $job -Recurse -Force -ErrorAction SilentlyContinue }
     }
     if ($downloadCode -ne 0) {
-        if ($youtubeHint) {
-            Write-Host "未下载成功：$youtubeHint" -ForegroundColor Yellow
+        if ($isYouTube) {
+            if ($youtubeHint) { Write-Host "未下载成功：$youtubeHint" -ForegroundColor Yellow }
+            else { Write-Host '未下载成功：YouTube 这次没有返回可下载的画面。' -ForegroundColor Yellow }
+            if ($sessionMissing) {
+                if ($sessionError) { Write-Host ('没读到下载专用 Edge 里的 YouTube 登录：' + $sessionError) -ForegroundColor Yellow }
+                else { Write-Host '暂时没读到下载专用 Edge 里的 YouTube 登录。' -ForegroundColor Yellow }
+                Write-Host '请关闭那个 Edge 窗口，或在“登录管理”页点 YouTube 的“用 Google 登录”，登录好后关掉窗口，再重新下载。' -ForegroundColor Yellow
+            } else {
+                Write-Host '如果还是失败：请到“登录管理”页点 YouTube 的“用 Google 登录”，在打开的下载专用 Edge 里登录 YouTube（只需一次），再重新下载这条链接。' -ForegroundColor Yellow
+            }
             exit 1
         }
         # Re-read X errors to explain them before switching to its browser path.

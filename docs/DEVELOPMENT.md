@@ -54,7 +54,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-dev.ps1 -C
 
 | 组件 | 锁定版本 | 来源 / 用途 |
 | --- | --- | --- |
-| yt-dlp.exe | 2026.08.19 | yt-dlp 官方 GitHub Release，视频解析下载 |
+| yt-dlp.exe | 2026.12.06 | yt-dlp 官方 GitHub Release，视频解析下载（2026-12-09 由 2026.08.19 升级：旧版读不到 YouTube 新的播放方式，只剩封面图格式） |
 | ffmpeg.exe | 7.1 essentials | GyanD/codexffmpeg 官方构建 Release，音画合并 |
 | node.exe | 24.19.0 | nodejs.org 官方 Windows x64，YouTube JS 解析、浏览器连接、站点下载 |
 
@@ -69,7 +69,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-dev.ps1 -C
 - 首次组件下载访问 `github.com`、GitHub 的 Release 分发/重定向域名和 `nodejs.org`。视频下载还需要访问 YouTube/媒体域名；网络失败不等于代码失败。
 - `bootstrap.ps1` 使用 .NET 默认系统代理；Git 和 yt-dlp 的访问方式可能不同，应分别核对。项目不保存代理地址，不能把旧电脑的代理端口直接搬来。
 - 若确认新电脑存在有效代理，可仅对本次 Git 命令使用 `git -c http.proxy=http://127.0.0.1:实际端口 ...`；不要在公共仓库硬编码端口，也不要擅自修改全局代理。
-- 下载器目前不自动读取浏览器 Cookie、不支持通过聊天交接登录状态。公开可下载视频无需账号；登录受限视频仍属于未保证范围。
+- 下载器不读取日常浏览器的 Cookie，也不支持通过聊天交接登录状态。唯一例外是 YouTube（v1.2.1）：网站拒绝匿名下载时，临时复制**本项目专用 Edge** 的加密登录数据库给 yt-dlp，用完立即删除，见“YouTube（v1.2.1）”。公开可下载视频无需账号；登录受限视频仍属于未保证范围。
 
 向 GitHub 上传才需要登录。[GitHub CLI 官方安装说明](https://github.com/cli/cli#installation)：
 
@@ -182,6 +182,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File download.ps1 -Probe -Url
 - **代理**：`relay.mjs` 的 `guardedGet` 对 `proxiedSites`（目前只有 x）读取 Windows 系统代理（注册表 ProxyEnable/ProxyServer，退回 HTTPS_PROXY/HTTP_PROXY，仅 HTTP 代理），以 CONNECT 隧道 + TLS（照常校验证书）取媒体；本机解析若指向内网仍拒绝。注意 `https.get` 同时给 `agent:false` 和 `createConnection` 时后者被忽略而直连。其他站点仍直连。
 - **`登录X`**：Google 拒绝在带远程调试的浏览器里登录（“此浏览器或应用可能不安全”）。`Invoke-MengrenXLogin`（download-helpers.ps1）先用 `node source/browser.mjs --close` 经 CDP `Browser.close` 关掉受控的专用 Edge，再以无调试参数用同一配置目录打开 `https://x.com/i/flow/login`，轮询本配置目录的 msedge 进程直到用户关闭。只是让用户在普通浏览器里登录，不伪装、不绕过检测。
 - 公开样例：单段 `twitter.com/captainamerica/status/719944021058060289`；多段 `x.com/primevideouk/status/1578401165338976258`（2 段）、`x.com/UltimaShadowX/status/1577719286659006464`（4 段）；竖屏 `x.com/oshtru/status/1577855540407197696`。均来自 yt-dlp 官方测试，可能失效。
+
+### YouTube（v1.2.1）
+
+- 2026 年 12 月起 YouTube 对匿名请求返回 “Sign in to confirm you’re not a bot”，旧版 yt-dlp 2026.08.19 即使带 Cookie 也只拿到封面图（网站改用了 SABR 播放，格式里没有媒体地址）；2026.12.06 在登录状态下走 tv 客户端能拿到真实视频与音频格式。所以修复分两部分：升级组件 + 登录状态。
+- download.ps1 对 YouTube 先照原样匿名跑一次。失败后（只一次）调 `New-MengrenYouTubeProfile`（download-helpers.ps1）：`source/youtube-profile.mjs` 用随包 Node 内置的 `node:sqlite` 以只读方式打开专用 Edge 的 Cookie 库，只挑 `*.youtube.com`、`youtu.be`、`*.google.com` 的行（实测 55 行，整库还有抖音、B 站、X、QQ、ChatGPT 等其他站点），把表结构和这些行原样写进 `%TEMP%\mengren-yt-XXXXXXXXXX`，同时复制 `Local State`（解密用的密钥）。再用 `--cookies-from-browser edge:<副本>\Default` 重跑；结束时 `Remove-MengrenYouTubeProfile` 删除副本，删除前校验目录名与父目录必须是 `%TEMP%`，超过一天的残留副本下次自动清理。
+- 专用 Edge 运行时该数据库被独占（SQLite 报 `unable to open database file`）；此时先用 `node source/browser.mjs --close` 关掉这个受控窗口（登录保留在配置里，下次自动打开），最多等 10 秒重试。
+- 副本里只有加密值，由 yt-dlp 在本机用 DPAPI 解密（同一 Windows 账户才解得开，换电脑或换账户拿到也没用）。软件本身不导出明文 Cookie，不写日志、不上传，也不改动原配置目录。旧的 X 登录流程同样不读 Cookie。
+- 失败时仍输出中文提示，窗口失败记录给“去登录”按钮（`job.site==='YouTube'` 不再被排除）。**登录YouTube**（命令行）/ 窗口“用 Google 登录”用无调试参数打开专用 Edge 到 youtube.com 让用户正常登录（Google 拒绝受控浏览器登录），轮询进程直到窗口关闭。
+- 只在失败看起来是登录/格式问题时才复用登录（`Get-MengrenFailureHint` 返回提示），死链、私享等失败保持原来的提示，不会无故关掉专用 Edge。
+- 登录状态下 YouTube 只提供到 1080p 的 h.264，更高分辨率是 AV1/VP9，合并后是 mkv，老播放器打不开。所以 YouTube 的 `--format-sort` 追加 `vcodec:avc1,acodec:mp4a`：同分辨率优先 h.264 + m4a（成品是 MP4），仍允许更高分辨率，不砍画质档位。
+- 本机实测（2026-12-09）：测试视频 `O_zcc6Xl12g` 匿名被拒 → 自动复用登录 → 720P 下载并合并成功（78,577,861 字节 MP4，h.264 720p60 + AAC，17:31，中段解码无报错），临时副本目录已删除。未在另一台实体电脑验证。
 
 ### 喜马拉雅（v0.8.0）
 

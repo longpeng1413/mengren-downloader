@@ -140,6 +140,7 @@ test('Every video of a multi-video post is published, names never overwrite, and
       '  bot = & $hint "www.youtube.com" "ERROR: Sign in to confirm you’re not a bot"',
       '  botShort = & $hint "youtu.be" ("ERROR: [youtube] abc: Sign in to confirm you" + [char]39 + "re not a bot. Use --cookies")',
       '  botOutsideYouTube = & $hint "notyoutube.com" "ERROR: Sign in to confirm you’re not a bot"',
+      '  sabr = & $hint "www.youtube.com" "WARNING: Only images are available for download. use --list-formats to see them"',
       '  unknown = & $hint "x.com" "ERROR: something new"',
       '  otherSite = & $hint "www.bilibili.com" "NSFW tweet requires authentication"',
       '} | ConvertTo-Json -Compress'
@@ -153,10 +154,12 @@ test('Every video of a multi-video post is published, names never overwrite, and
     assert.deepEqual(r.hosts,[true,true,true,false,false,false]);
     assert.match(r.nsfw,/需要登录/);assert.match(r.protected,/需要登录/);
     assert.match(r.novideo,/没有视频/);assert.match(r.gone,/已删除/);assert.match(r.limited,/限制了访问次数/);
-    assert.match(r.bot,/当前匿名下载被拒绝/);
+    assert.match(r.bot,/匿名下载被拒绝/);
+    assert.match(r.bot,/下载专用 Edge/);
     assert.equal(r.botShort,r.bot);
     assert.doesNotMatch(r.bot,/--cookies/);
     assert.equal(r.botOutsideYouTube,'');
+    assert.match(r.sabr,/更新到最新版本/);
     assert.equal(r.unknown,'');assert.equal(r.otherSite,'');
   } finally {await rm(folder,{recursive:true,force:true});}
 });
