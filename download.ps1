@@ -60,7 +60,7 @@ try {
         exit 0
     }
     if (!$Url) {
-        Write-Host '猛人下载器 v1.2.2（命令行版）'
+        Write-Host '猛人下载器 v1.2.3（命令行版）'
         Write-Host "默认保存位置：$OutputDirectory"
         $Url = Read-MengrenInput '请粘贴视频、QQ 音乐或喜马拉雅链接'
     }
@@ -82,7 +82,7 @@ try {
         foreach ($match in [regex]::Matches($Url,'https?://[^\s<>"“”]+')) {
             $candidate = $match.Value.TrimEnd([char[]]'。，、；;！!)]}）】')
             $candidateUri = $null
-            if ([Uri]::TryCreate($candidate,[UriKind]::Absolute,[ref]$candidateUri) -and $candidateUri.DnsSafeHost -match '(^|\.)(douyin\.com|iesdouyin\.com|bilibili\.com|b23\.tv|youtube\.com|youtu\.be|x\.com|twitter\.com|ximalaya\.com|xima\.tv|weixin\.qq\.com|y\.qq\.com|xet\.tech|xetslk\.com|xetlk\.com)$') {
+            if ([Uri]::TryCreate($candidate,[UriKind]::Absolute,[ref]$candidateUri) -and $candidateUri.DnsSafeHost -match '(^|\.)(douyin\.com|iesdouyin\.com|bilibili\.com|b23\.tv|youtube\.com|youtu\.be|x\.com|twitter\.com|ximalaya\.com|xima\.tv|weixin\.qq\.com|y\.qq\.com|xet\.tech|xetslk\.com|xetlk\.com|justkami\.com)$') {
                 $Url = $candidate
                 break
             }
@@ -93,6 +93,11 @@ try {
         throw '请输入完整的 http 或 https 视频网页链接。'
     }
     $siteHost = $parsed.DnsSafeHost.ToLowerInvariant()
+    if ($siteHost -match '(^|\.)justkami\.com$' -and $parsed.AbsolutePath -notmatch '\.(mp4|m4a|mp3|aac|m3u8|ts|flv|webm|mkv|mov)$') {
+        Write-Host '这是咖米课程的分享链接，需要用“抓取”下载。'
+        Write-Host '请回到下载器输入“抓取”（窗口版打开“抓取”页，勾选“我已了解”并点“开启抓取”），然后去微信里播放这个视频，视频出现在列表后勾选下载。'
+        exit 1
+    }
     if (($siteHost -in @('www.bilibili.com','bilibili.com') -and $parsed.AbsolutePath -match '^/cheese/play/ep[0-9]+/?$') -or ($siteHost -eq 'mall.bilibili.com' -and $parsed.AbsolutePath -eq '/lesson/play')) {
         $courseQuality = if ($Quality) { $Quality } else { '1080' }
         $courseArgs = @((Join-Path $toolRoot 'source\bili-courses.mjs'),'--url',$Url,'--output',$OutputDirectory,'--quality',$courseQuality)

@@ -16,6 +16,7 @@ test('Links are found in share text and sorted to the right downloader',()=>{
   assert.equal(extractLink('https://example.com/video/1'),'https://example.com/video/1');
   assert.equal(extractLink('没有链接'),null);
   assert.equal(extractLink('https://evil.example/x 和 https://www.bilibili.com/video/BV1x'),'https://www.bilibili.com/video/BV1x');
+  assert.equal(extractLink('看看这个 http://m.justkami.com/mobile/wechat/sharenews.html?code=1&type=video 在微信里打开'),'http://m.justkami.com/mobile/wechat/sharenews.html?code=1&type=video');
   assert.equal(classify('https://y.qq.com/n/ryqq/songDetail/0039MnYb0qxYhV').kind,'qq');
   assert.equal(classify('https://www.ximalaya.com/album/123').kind,'xmly');
   assert.equal(classify('https://xima.tv/abcd').kind,'xmly');
@@ -24,6 +25,10 @@ test('Links are found in share text and sorted to the right downloader',()=>{
   assert.equal(classify('https://v.douyin.com/abc/').site,'抖音');
   assert.equal(classify('https://channels.weixin.qq.com/x').site,'视频号');
   assert.equal(classify('https://appabc.xet.tech/p/course').site,'小鹅通');
+  assert.equal(classify('http://m.justkami.com/mobile/wechat/sharenews.html?code=1&type=video').kind,'capture-hint');
+  assert.equal(classify('http://m.justkami.com/mobile/wechat/sharenews.html?code=1&type=video').site,'咖米课程');
+  assert.match(classify('https://m.justkami.com/mobile/wechat/index.jsp#/video-detail?code=1&videoType=video').note,/抓取/);
+  assert.equal(classify('https://v.justkami.com/customerTrans/a.mp4?x=1').kind,'video');
   assert.equal(classify('https://notyoutube.com/x').site,'其他网站');
   assert.equal(classify('ftp://x.com/a'),null);
 });
@@ -157,6 +162,10 @@ test('The window server answers only its own page with the per-run token',async 
   assert.equal((await post({'content-type':'application/json',origin:base})).status,200);
   const answer=await (await fetch(base+'/api/recognize',{method:'POST',headers:{cookie,'content-type':'application/json',origin:base},body:JSON.stringify({text:'https://www.youtube.com/watch?v=jNQXAC9IVRw'})})).json();
   assert.equal(answer.kind,'video');assert.equal(answer.status,'done');
+  const kami=await (await fetch(base+'/api/recognize',{method:'POST',headers:{cookie,'content-type':'application/json',origin:base},body:JSON.stringify({text:'分享 http://m.justkami.com/mobile/wechat/sharenews.html?code=1&type=video'})})).json();
+  assert.equal(kami.kind,'capture-hint');assert.equal(kami.status,'done');assert.match(kami.note,/抓取/);
+  const hintEnqueue=await (await fetch(base+'/api/enqueue',{method:'POST',headers:{cookie,'content-type':'application/json',origin:base},body:JSON.stringify({rid:kami.id})})).json();
+  assert.match(hintEnqueue.error,/抓取/);
   const missing=await (await fetch(base+'/api/enqueue',{method:'POST',headers:{cookie,'content-type':'application/json',origin:base},body:JSON.stringify({rid:'nope'})})).json();
   assert.match(missing.error,/重新点“识别”/);
 });

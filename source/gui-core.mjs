@@ -4,7 +4,7 @@ import {basename} from 'node:path';
 
 export const redact=text=>String(text).replace(/https?:\/\/[^\s"<>]+/g,'[地址]');
 
-const shareHosts=/(^|\.)(douyin\.com|iesdouyin\.com|bilibili\.com|b23\.tv|youtube\.com|youtu\.be|x\.com|twitter\.com|ximalaya\.com|xima\.tv|weixin\.qq\.com|y\.qq\.com|xet\.tech|xetslk\.com|xetlk\.com|xiaoeknow\.com|xiaoe-tech\.com)$/;
+const shareHosts=/(^|\.)(douyin\.com|iesdouyin\.com|bilibili\.com|b23\.tv|youtube\.com|youtu\.be|x\.com|twitter\.com|ximalaya\.com|xima\.tv|weixin\.qq\.com|y\.qq\.com|xet\.tech|xetslk\.com|xetlk\.com|xiaoeknow\.com|xiaoe-tech\.com|justkami\.com)$/;
 // Same rule as download.ps1: a bare link is used as is; inside share text the first
 // link of a supported site is taken, with trailing Chinese punctuation removed.
 export function extractLink(text) {
@@ -23,6 +23,9 @@ export function classify(address) {
   let u;try{u=new URL(address);}catch{return null;}
   if(!['http:','https:'].includes(u.protocol)) return null;
   const host=u.hostname.toLowerCase();
+  // 咖米课程网页要微信授权才能打开，直接交给 yt-dlp 只会报“不支持”。
+  // 指向媒体文件的链接（.mp4 等）仍然按普通视频下载。
+  if(hostIs(host,['justkami.com'])&&!/\.(?:mp4|m4a|mp3|aac|m3u8|ts|flv|webm|mkv|mov)$/i.test(u.pathname)) return {kind:'capture-hint',site:'咖米课程',note:'这是咖米课程的分享链接，需要在微信里登录并播放，再用“抓取”下载。'};
   const course=courseTarget(address);if(course)return {kind:'course',site:course.kind==='cheese'?'B 站课堂':'B 站会员购',quality:course.kind==='cheese',note:'在专用 Edge 登录购买账号后，勾选要下载的课时。'};
   if(hostIs(host,['y.qq.com'])) return {kind:'qq',site:'QQ 音乐'};
   if(hostIs(host,['ximalaya.com'])||host==='xima.tv') return {kind:'xmly',site:'喜马拉雅'};

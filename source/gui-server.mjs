@@ -119,7 +119,7 @@ async function recognize({text,qqMode}) {
   for(const [id,r] of recognitions) if(Date.now()-r.created>6*3600000) recognitions.delete(id);
   const id=randomUUID(),rec={id,url,...info,created:Date.now(),status:'done'};
   recognitions.set(id,rec);
-  if(info.kind==='video') return {id,url,...info,status:'done'};
+  if(info.kind==='video'||info.kind==='capture-hint') return {id,url,...info,status:'done'};
   rec.status='running';rec.note='';
   const onLine=line=>{
     const p=parseLine(line);if(!p)return;
@@ -162,6 +162,7 @@ function addJob(spec) {
 function enqueue({rid,quality,format,episodes}) {
   const rec=recognitions.get(rid);
   if(!rec||rec.status!=='done') return {error:'识别结果已过期，请重新点“识别”。'};
+  if(rec.kind==='capture-hint') return {error:rec.note||'这条链接需要用“抓取”下载。'};
   const common={kind:rec.kind,site:rec.site,url:rec.url};
   if(rec.kind==='video') {
     const q=qualityLabels[quality]?quality:settings.quality;

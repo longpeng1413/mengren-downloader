@@ -213,6 +213,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File download.ps1 -Probe -Url
 - `checkAudio` 完整解码，以最后的 `time=` 为实际时长；短于整首 `max(3 秒, 2%)` 拒绝，防止试听片段冒充整首。不使用 `-xerror`：实测有 QQ 源 FLAC 自带个别坏帧，整首仍可播放。
 - 公开样例：免费 `004Ti8rT003TaZ`（来自 yt-dlp 测试）；会员歌实测需本人登录，不能用模拟代替。
 
+### 咖米课程（v1.2.3）
+
+- `m.justkami.com` 等 `justkami.com` 网页链接在窗口版 `classify` 中返回 `kind:'capture-hint'`，界面只显示抓取步骤和“打开抓取页”按钮，不进入 yt-dlp；命令行 `download.ps1` 同样打印提示并退出 1。`justkami.com` 下指向 `.mp4` 等媒体文件的链接仍按普通视频尝试。
+- 网站网页版只有微信授权登录，普通浏览器无法代替；软件不读取或转交微信登录。咖米课程下载继续使用播放抓取（见“播放抓取模块”），不要在普通下载里加入绕过登录的接口。
+- 回归：`tests/gui.test.mjs` 覆盖分享文案提取、分类、界面服务识别和禁止把提示加入下载队列。
+
 ## 窗口版（v0.9.0 起，v1.0.0 正式版）
 
 双击 `猛人下载器.exe` → GuiLauncher 隐藏启动 `node.exe source/gui-server.mjs` 并等它输出 `ready` → 服务监听 127.0.0.1（优先固定端口 47380–47384，便于 Edge 记住通知权限），每次生成不同的口令，写 `%LOCALAPPDATA%\MengrenDownloader\Gui\instance.json`，用单独的 Edge 配置目录 `AppWindow` 以 `--app` 打开窗口。再次双击时，若已有窗口连着服务，服务输出 `ready focus`，GuiLauncher 找到标题为“猛人下载器”的 Edge 窗口，恢复并调到最前，不再新开；没有窗口连着时才新开一个。窗口最上面的标题栏由 Windows/Edge 绘制，页面无法改它的高度和字号。

@@ -144,6 +144,11 @@ function renderResult() {
     if (r.note) body += `<div class="alert warn">${esc(r.note)}</div>`;
     if (r.quality) body += `<div class="options">${qualities.map(([v, label, note]) => `<label class="option"><input type="radio" name="q" value="${v}" ${v === state.settings.quality ? 'checked' : ''}><span>${label}${note ? `<small>${note}</small>` : ''}</span></label>`).join('')}</div>`;
     body += `<div class="actions"><button class="primary" data-action="enqueue">加入下载</button></div>`;
+  } else if (r.kind === 'capture-hint') {
+    body += `<span class="title">这条链接要用“抓取”下载</span></div>`;
+    body += `<div class="alert warn">${esc(r.note)}</div>`;
+    body += `<p class="muted">步骤：点“打开抓取页” → 勾选“我已了解”并点“开启抓取” → 回到微信里播放这个视频 → 回到抓取页，勾选视频后点“下载选中的视频”。</p>`;
+    body += `<div class="actions"><button class="primary" data-action="go-capture">打开抓取页</button></div>`;
   } else if (r.kind === 'qq') {
     const t = r.result;
     body += `<span class="title">${esc(t.title)}${t.singers?.length ? ' - ' + esc(t.singers.join('、')) : ''}</span></div><div class="meta">${esc(t.album || '')}${t.seconds ? ' · ' + clock(t.seconds) : ''}</div>`;
@@ -401,6 +406,7 @@ document.addEventListener('click', async e => {
   if (a === 'recognize-again') recognize(current?.qqMode);
   if (a === 'qq-mode' && current) { $('#link').value = current.url; recognize(current.qqMode === 'standard' ? 'best' : 'standard'); }
   if (a === 'go-login') show('logins');
+  if (a === 'go-capture') show('capture');
   if (a === 'open-downloads') post('open-downloads');
   if (a === 'clear-history') { if (await confirmBox('清空下载记录', '只清空这里的记录，已下载的文件不会被删除。', '清空')) post('clean', { what: 'history' }); }
   if (a === 'pick-folder') { const r = await post('pick-folder'); if (r.ok) toast('保存位置已更改'); }
